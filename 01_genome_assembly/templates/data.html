@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% from "_projectnav.html" import project_nav %}
+{% block title %}{{ proj.name }} — Data{% endblock %}
+
+{% block content %}
+{{ project_nav(proj, 'data') }}
+
+<div class="page-head">
+    <h1>Data</h1>
+    <p>Bring in reads and a host genome, then tell the project which file is which.</p>
+</div>
+
+<!-- ====================== LIBRARY ====================== -->
+<h3 class="section-title"><i class="fa-solid fa-box-archive"></i> Project library</h3>
+
+{% if not library %}
+<div class="empty">
+    <i class="fa-solid fa-inbox"></i>
+    <p>Nothing registered yet. Use one of the four intake lanes below.</p>
+</div>
+{% else %}
+<form action="{{ url_for('data_assign', pid=proj.id) }}" method="post">
+<div class="card">
+    <table class="compact">
+        <thead>
+            <tr>
+                <th>File</th><th>Size</th><th>Source</th>
+                <th>Long reads</th><th>Short R1</th><th>Short R2</th><th></th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for f in library %}
+            <tr>
+                <td>
+                    <span class="mono">{{ f.name }}</span>
+                    {% if f.assigned %}<br><small class="muted">assigned: {{ f.assigned }}</small>{% endif %}
+                </td>
+                <td class="nowrap">{{ f.size|humansize }}</td>
+                <td>
+                    {% if f.linked %}
+                        <small class="muted mono" title="{{ f.real }}">link → {{ f.real|truncate(38) }}</small>
+                    {% else %}
+                        <small class="muted">stored here</small>
+                    {% endif %}
+                </td>
+                <td><input type="checkbox" name="long_files" value="{{ f.path }}"
+                           {% if f.assigned == 'long' %}checked{% endif %}></td>
+                <td><input type="radio" name="short_r1" value="{{ f.path }}"
+                           {% if f.assigned == 'short R1' %}checked{% endif %}></td>
+                <td><input type="radio" name="short_r2" value="{{ f.path }}"
+                           {% if f.assigned == 'short R2' %}checked{% endif %}></td>
+                <td>
+                    <button type="submit" form="unreg-{{ loop.index }}" class="secondary outline small"
+                            title="Remove from the project (the original file is never deleted)">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="grid" style="margin-top:1rem;">
+        <label>Long-read type
+            <select name="long_type">
+                <option value="">— none —</option>
+                {% for key, spec in LONG_READ_TYPES.items() %}
+                <option value="{{ key }}" {% if proj.long_type == key %}selected{% endif %}>{{ spec.label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>Short-read type
+            <select name="short_type">
+                <option value="">— none —</option>
+                {% for key, spec in SHORT_READ_TYPES.items() %}
+                <option value="{{ key }}" {% if proj.short_type == key %}selected{% endif %}>{{ spec.label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    </div>
+    <div class="btn-row">
+        <button type="submit"><i class="fa-solid fa-check"></i> Save library assignment</button>
+        <label class="opt-check" style="margin:0;">
+            <input type="checkbox" name="clear_long" value="1"> <span class="muted">clear long reads</span>
+        </label>
+        <label class="opt-check" style="margin:0;">
+            <input type="checkbox" name="clear_short" value="1"> <span class="muted">clear short reads</span>
+        </label>
+    </div>
+</div>
+</form>
+
+{% for f in library %}
+<form id="unreg-{{ loop.index }}" action="{{ url_for('data_unregister', pid=proj.id) }}" method="post" class="inline-form">
+    <input type="hidden" name="name" value="{{ f.name }}">
+</form>
+{% endfor %}
+{% endif %}
+
+<!-- ====================== HOST GENOME ====================== -->
+<h3 class="section-title"><i class="fa-solid fa-crow"></i> Host genome</h3>
+<div class="card">
+    <p class="muted" style="font-size:.89rem;">
+        Optional. When set, the pipeline gains a host-removal step for each read
+        type. Host genomes live in a
+        <a href="{{ url_for('hosts_view') }}">shared library</a> and their aligner
+        indexes are built once and reused by every project — worth knowing, because
+        indexing a gigabase-scale genome takes hours.
+    </p>
+    <form action="{{ url_for('project_set_host', pid=proj.id) }}" method="post">
+        <div class="field-row">
+            <select name="slug" class="grow">
+                <option value="">— no host removal —</option>
+                {% for h in hosts %}
+                <option value="{{ h.slug }}"
+                    {% if proj.data.host and proj.data.host.slug == h.slug %}selected{% endif %}>
+                    {{ h.label }}{% if not h.fasta_ready %} (not downloaded yet){% endif %}
+                </option>
+                {% endfor %}
+            </select>
+            <button type="submit"><i class="fa-solid fa-check"></i> Set host</button>
+            <a role="button" class="secondary outline" href="{{ url_for('hosts_view') }}">
+                <i class="fa-solid fa-plus"></i> Add a host genome
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- ====================== INTAKE LANES ====================== -->
+<h3 class="section-title"><i class="fa-solid fa-truck-ramp-box"></i> Bring in data</h3>
+
+<!-- Lane 1 -->
+<div class="lane">
+    <div class="lane-head">
+        <i class="fa-solid fa-link"></i>
+        <h4>1 — Register a path on the server</h4>
+        <span class="lane-speed speed-instant">instant · 0 bytes moved</span>
+    </div>
+    <p class="lane-note">
+        If the data is already on this machine, do not upload it. A symlink is
+        created instead, so registering half a terabyte takes no time and no disk.
+        Give one absolute path per line; a directory registers every sequence file inside it.
+    </p>
+    <form action="{{ url_for('data_register', pid=proj.id) }}" method="post">
+        <textarea name="paths" rows="3" class="mono"
+                  placeholder="/path/to/home/webpage/GenomeAssembly/Haemoproteus_majoris/rawReads/ERR13899816/ERR13899816.fastq.gz"></textarea>
+        <button type="submit"><i class="fa-solid fa-link"></i> Register</button>
+    </form>
+</div>
+
+<!-- Lane 2 -->
+<div class="lane">
+    <div class="lane-head">
+        <i class="fa-solid fa-cloud-arrow-down"></i>
+        <h4>2 — Fetch from the public archives</h4>
+        <span class="lane-speed speed-fast">fast · server bandwidth</span>
+    </div>
+    <p class="lane-note">
+        For public data this is the quickest route by far: the server pulls the
+        files directly with 16 parallel connections and your own connection is
+        never involved. Search by run accession (ERR/SRR), study (PRJEB/PRJNA) or
+        species name.
+    </p>
+
+    <div class="field-row">
+        <input type="text" id="run-query" class="grow"
+               placeholder="ERR13899816, ERR14207237 — or: Haemoproteus majoris">
+        <select id="run-method" style="flex:0 0 auto; width:auto;">
+            <option value="aria2">aria2c from ENA (fastest)</option>
+            <option value="sra">prefetch + fasterq-dump</option>
+        </select>
+        <button type="button" id="run-search-btn">
+            <i class="fa-solid fa-magnifying-glass"></i> Search
+        </button>
+    </div>
+
+    <div id="run-results" style="margin-top:1rem;"></div>
+
+    <form action="{{ url_for('data_fetch_runs', pid=proj.id) }}" method="post" id="run-form" style="display:none;">
+        <input type="hidden" name="accessions" id="run-accessions">
+        <input type="hidden" name="method" id="run-method-field">
+        <button type="submit">
+            <i class="fa-solid fa-download"></i> Download selected runs
+        </button>
+    </form>
+
+    <details class="advanced" style="margin-top:1rem;">
+        <summary>Or paste direct URLs</summary>
+        <div>
+            <form action="{{ url_for('data_fetch_url', pid=proj.id) }}" method="post">
+                <textarea name="urls" rows="2" class="mono"
+                          placeholder="https://ftp.sra.ebi.ac.uk/vol1/fastq/ERR142/007/ERR14207237/ERR14207237_1.fastq.gz"></textarea>
+                <button type="submit"><i class="fa-solid fa-download"></i> Download</button>
+            </form>
+        </div>
+    </details>
+</div>
+
+<!-- Lane 3 -->
+<div class="lane">
+    <div class="lane-head">
+        <i class="fa-solid fa-cloud-arrow-up"></i>
+        <h4>3 — Upload from this computer</h4>
+        <span class="lane-speed speed-ok">chunked · resumable</span>
+    </div>
+    <p class="lane-note">
+        The file is sliced and sent in parallel chunks that write straight to
+        their final position on disk, and an interrupted transfer resumes where
+        it stopped rather than starting over.
+    </p>
+
+    <input type="file" id="upload-input" multiple>
+    <div id="upload-advice"></div>
+    <div id="upload-list"></div>
+    <button type="button" id="upload-start" style="width:auto; display:none;">
+        <i class="fa-solid fa-upload"></i> Start upload
+    </button>
+</div>
+
+<!-- Lane 4 -->
+<div class="lane">
+    <div class="lane-head">
+        <i class="fa-solid fa-inbox"></i>
+        <h4>4 — rsync / scp drop-box</h4>
+        <span class="lane-speed speed-instant">fastest for huge data</span>
+    </div>
+    <p class="lane-note">
+        Copy files straight into the drop-box from any machine, then claim them
+        here. Claiming is a rename on the same filesystem, so it is instant no
+        matter how large the file is.
+    </p>
+
+    <div class="copy-box">
+        <code id="rsync-cmd">rsync -avP --info=progress2 /path/to/reads/*.fastq.gz USER@{{ SERVER_HOSTNAME }}:{{ INCOMING_DIR }}/</code>
+        <button type="button" onclick="copyText('rsync-cmd', this)">Copy</button>
+    </div>
+
+    {% if incoming %}
+    <form action="{{ url_for('data_claim', pid=proj.id) }}" method="post" style="margin-top:1rem;">
+        <table class="compact">
+            <thead><tr><th></th><th>File</th><th>Size</th><th>Arrived</th></tr></thead>
+            <tbody>
+            {% for f in incoming %}
+                <tr>
+                    <td><input type="checkbox" name="name" value="{{ f.name }}"></td>
+                    <td class="mono">{{ f.name }}</td>
+                    <td class="nowrap">{{ f.size|humansize }}</td>
+                    <td class="nowrap muted">{{ f.mtime|ago }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <button type="submit"><i class="fa-solid fa-hand"></i> Claim selected</button>
+    </form>
+    {% else %}
+    <p class="muted" style="font-size:.86rem; margin-top:1rem; margin-bottom:0;">
+        The drop-box is empty.
+    </p>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const PROJECT_ID = {{ proj.id|tojson }};
+const SIMPLE_UPLOAD_MAX = {{ SIMPLE_UPLOAD_MAX }};
+const CHUNKED_UPLOAD_MAX = {{ CHUNKED_UPLOAD_MAX }};
+const RSYNC_TEMPLATE = document.getElementById('rsync-cmd').textContent;
+</script>
+<script src="{{ url_for('static', filename='js/intake.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,5 @@
+suppressMessages(library(igraph)); a<-commandArgs(TRUE)
+d<-read.table(a[1],sep=' ',header=F,stringsAsFactors=FALSE)
+g<-simplify(graph.data.frame(d,directed=F)); cat('nodos',vcount(g),'aristas',ecount(g),'\n')
+cl<-cluster_infomap(g); cat('clusters',length(cl),'modularidad-infomap codelen',cl$codelength,'\n')
+write.table(data.frame(names=cl$names,mem=cl$membership),a[2],quote=F,sep='\t',row.names=F)

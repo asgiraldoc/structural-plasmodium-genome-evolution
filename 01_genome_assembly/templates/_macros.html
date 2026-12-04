@@ -1,0 +1,55 @@
+{# Renders one tool option as one form field. Every field is namespaced with the
+   step id so a single form can carry the parameters of the whole pipeline. #}
+
+{% macro render_opt(step_id, opt, value) %}
+{% set field = step_id ~ '__' ~ opt.name %}
+<div class="opt">
+    {% if opt.type == 'bool' %}
+        <div class="opt-check">
+            <input type="checkbox" id="{{ field }}" name="{{ field }}"
+                   {% if value %}checked{% endif %}>
+            <label for="{{ field }}" style="font-weight:600; margin:0;">{{ opt.label }}</label>
+        </div>
+        {% if opt.help %}<small>{{ opt.help }}</small>{% endif %}
+        {% if opt.warn %}<small class="opt-warn"><i class="fa-solid fa-triangle-exclamation"></i> {{ opt.warn }}</small>{% endif %}
+
+    {% elif opt.type == 'choice' %}
+        <label for="{{ field }}">{{ opt.label }}</label>
+        <select id="{{ field }}" name="{{ field }}">
+            {% for choice_value, choice_label in opt.choices %}
+            <option value="{{ choice_value }}" {% if value == choice_value %}selected{% endif %}>{{ choice_label }}</option>
+            {% endfor %}
+        </select>
+        {% if opt.help %}<small>{{ opt.help }}</small>{% endif %}
+        {% if opt.warn %}<small class="opt-warn"><i class="fa-solid fa-triangle-exclamation"></i> {{ opt.warn }}</small>{% endif %}
+
+    {% elif opt.type == 'multichoice' %}
+        <label>{{ opt.label }}</label>
+        <div class="multichoice">
+            {% for choice_value, choice_label in opt.choices %}
+            <label>
+                <input type="checkbox" name="{{ field }}" value="{{ choice_value }}"
+                       {% if value and choice_value in value %}checked{% endif %}>
+                {{ choice_label }}
+            </label>
+            {% endfor %}
+        </div>
+        {% if opt.help %}<small>{{ opt.help }}</small>{% endif %}
+        {% if opt.warn %}<small class="opt-warn"><i class="fa-solid fa-triangle-exclamation"></i> {{ opt.warn }}</small>{% endif %}
+
+    {% else %}
+        <label for="{{ field }}">
+            {{ opt.label }}{% if opt.unit %} <span class="muted">({{ opt.unit }})</span>{% endif %}
+        </label>
+        <input type="{{ 'number' if opt.type in ('int', 'float') else 'text' }}"
+               id="{{ field }}" name="{{ field }}"
+               value="{{ value if value is not none else '' }}"
+               {% if opt.type == 'float' %}step="any"{% endif %}
+               {% if opt.min is not none %}min="{{ opt.min }}"{% endif %}
+               {% if opt.max is not none %}max="{{ opt.max }}"{% endif %}
+               {% if opt.placeholder %}placeholder="{{ opt.placeholder }}"{% endif %}>
+        {% if opt.help %}<small>{{ opt.help }}</small>{% endif %}
+        {% if opt.warn %}<small class="opt-warn"><i class="fa-solid fa-triangle-exclamation"></i> {{ opt.warn }}</small>{% endif %}
+    {% endif %}
+</div>
+{% endmacro %}

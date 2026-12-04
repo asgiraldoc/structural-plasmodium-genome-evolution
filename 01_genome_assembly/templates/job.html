@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Job {{ meta.job_id }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>
+        Job <span class="mono">{{ meta.job_id }}</span>
+        <span class="pill pill-{{ status }}" id="job-pill">
+            {% if status == STATUS.RUNNING %}<i class="fa-solid fa-spinner fa-spin"></i>{% endif %}
+            {{ (status or 'unknown')|lower }}
+        </span>
+    </h1>
+    <p>
+        {{ meta.project_name }}
+        {% if meta.project_id and meta.project_id != '-' %}
+            · <a href="{{ url_for('project_view', pid=meta.project_id) }}">back to the project</a>
+        {% endif %}
+        · started {{ meta.created|ago }}
+    </p>
+</div>
+
+<div class="card">
+    <div class="flash flash-ok" style="margin-bottom:1rem;">
+        <i class="fa-solid fa-circle-info"></i>
+        <span><strong>You can close this tab.</strong> The job runs detached from
+        the web app, so it survives a browser close, a dropped connection and a
+        restart of the server process. Bookmark this URL to come back to it.</span>
+    </div>
+
+    <table class="compact">
+        <thead><tr><th>Step</th><th>Status</th></tr></thead>
+        <tbody id="step-table">
+        {% for step_id in meta.steps %}
+            {% set mark = marks.get(step_id) %}
+            <tr>
+                <td>{{ meta.step_titles.get(step_id, step_id) }}
+                    <br><small class="muted mono">{{ step_id }}</small></td>
+                <td>
+                    <span class="pill pill-{{ mark.status if mark else 'PENDING' }}">
+                        {{ (mark.status if mark else 'pending')|lower }}
+                    </span>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="btn-row" style="margin-top:1rem;">
+        {% if status == STATUS.RUNNING %}
+        <form action="{{ url_for('job_stop', job_id=meta.job_id) }}" method="post"
+              onsubmit="return confirm('Stop this job and everything it spawned?');">
+            <button type="submit" class="secondary">
+                <i class="fa-solid fa-stop"></i> Stop job
+            </button>
+        </form>
+        {% endif %}
+        <a role="button" class="secondary outline"
+           href="{{ url_for('job_script', job_id=meta.job_id) }}" target="_blank">
+            <i class="fa-solid fa-file-code"></i> View the generated script
+        </a>
+    </div>
+</div>
+
+<h3 class="section-title"><i class="fa-solid fa-terminal"></i> Live log</h3>
+<div class="console-toolbar">
+    <small class="muted" id="poll-note">refreshing every 5 seconds</small>
+    <label class="opt-check" style="margin:0;">
+        <input type="checkbox" id="follow" checked>
+        <span class="muted" style="font-size:.85rem;">follow output</span>
+    </label>
+</div>
+<div class="console" id="log">Loading…</div>
+
+{% if meta.commands %}
+<h3 class="section-title"><i class="fa-solid fa-code"></i> Commands</h3>
+<div class="card">
+    {% for step_id, cmds in meta.commands.items() %}
+        <h4 style="font-size:.95rem;">{{ meta.step_titles.get(step_id, step_id) }}</h4>
+        <div class="console" style="max-height:none; margin-bottom:1rem;">{% for c in cmds %}{{ c }}
+{% endfor %}</div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const JOB_ID = {{ meta.job_id|tojson }};
+const logEl = document.getElementById('log');
+const followEl = document.getElementById('follow');
+const pillEl = document.getElementById('job-pill');
+const noteEl = document.getElementById('poll-note');
+let timer = null;
+
+async function poll() {
+    try {
+        const resp = await fetch('/api/job/' + JOB_ID);
+        const data = await resp.json();
+        if (data.error) return;
+
+        const atBottom = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 40;
+        logEl.textContent = data.log || '(no output yet)';
+        if (followEl.checked && atBottom) logEl.scrollTop = logEl.scrollHeight;
+
+        pillEl.className = 'pill pill-' + data.status;
+        pillEl.textContent = (data.status || 'unknown').toLowerCase();
+
+        // Step pills come from the same payload, so the table stays in step
+        // with the log without a second request.
+        document.querySelectorAll('#step-table tr').forEach(row => {
+            const idEl = row.querySelector('small.mono');
+            if (!idEl) return;
+            const mark = data.marks[idEl.textContent.trim()];
+            const pill = row.querySelector('.pill');
+            if (mark && pill) {
+                pill.className = 'pill pill-' + mark.status;
+                pill.textContent = mark.status.toLowerCase();
+            }
+        });
+
+        if (data.status !== 'RUNNING') {
+            clearInterval(timer);
+            noteEl.textContent = 'job finished — log is final';
+        }
+    } catch (err) {
+        noteEl.textContent = 'lost contact with the server, retrying…';
+    }
+}
+
+poll();
+timer = setInterval(poll, 5000);
+</script>
+{% endblock %}

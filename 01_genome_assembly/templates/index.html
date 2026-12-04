@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Projects{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Genome assembly projects</h1>
+    <p>Each project is one assembly effort: its own reads, its own host genome,
+       its own parameters and its own results.</p>
+</div>
+
+<div class="card">
+    <h4><i class="fa-solid fa-plus"></i> New project</h4>
+    <form action="{{ url_for('project_new') }}" method="post">
+        <div class="grid">
+            <label>Project name
+                <input type="text" name="name" placeholder="e.g. Haemoproteus majoris" required>
+            </label>
+            <label>Author
+                <input type="text" name="author" placeholder="Who is running this analysis" required>
+            </label>
+        </div>
+        <label>Description <span class="muted">(optional)</span>
+            <input type="text" name="description" placeholder="Sample, run or study notes">
+        </label>
+        <button type="submit"><i class="fa-solid fa-folder-plus"></i> Create project</button>
+    </form>
+</div>
+
+<h3 class="section-title"><i class="fa-solid fa-folder-tree"></i> Projects</h3>
+
+{% if not summaries %}
+<div class="empty">
+    <i class="fa-solid fa-folder-open"></i>
+    <p>No projects yet. Create one above to get started.</p>
+</div>
+{% else %}
+<div class="card-grid">
+    {% for s in summaries %}
+    {% set p = s.project %}
+    <a class="card project-card" href="{{ url_for('project_view', pid=p.id) }}">
+        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:.8rem;">
+            <h4 style="margin:0;">{{ p.name }}</h4>
+            {% if s.running %}
+                <span class="pill pill-RUNNING"><i class="fa-solid fa-spinner fa-spin"></i> running</span>
+            {% endif %}
+        </div>
+        {% if p.data.description %}
+            <p class="muted" style="font-size:.87rem; margin:.4rem 0 .6rem;">{{ p.data.description }}</p>
+        {% endif %}
+
+        <div style="margin:.6rem 0;">
+            <span class="route-badge">
+                {% if s.route == 'hybrid' %}long + short reads
+                {% elif s.route == 'long_only' %}long reads only
+                {% elif s.route == 'short_only' %}short reads only
+                {% else %}no data declared yet{% endif %}
+            </span>
+        </div>
+
+        {% if s.steps_total %}
+        <progress value="{{ s.steps_done }}" max="{{ s.steps_total }}"></progress>
+        <small class="muted">{{ s.steps_done }} of {{ s.steps_total }} steps complete</small>
+        {% else %}
+        <small class="muted">Declare the read types to build the pipeline.</small>
+        {% endif %}
+
+        <div class="muted" style="font-size:.78rem; margin-top:.7rem;">
+            {% if p.data.author %}
+                <i class="fa-solid fa-user"></i> {{ p.data.author }} ·
+            {% endif %}
+            created {{ p.data.created|ago }}
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

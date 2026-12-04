@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Cannot start{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>The run was not started</h1>
+    <p>Nothing has been launched. Fix the points below and try again.</p>
+</div>
+
+<div class="card">
+    <ul style="margin:0 0 0 1rem;">
+    {% for error in errors %}
+        <li style="margin-bottom:.5rem;">{{ error }}</li>
+    {% endfor %}
+    </ul>
+</div>
+
+<a role="button" href="{{ url_for('project_view', pid=proj.id) }}">
+    <i class="fa-solid fa-arrow-left"></i> Back to the pipeline
+</a>
+{% endblock %}

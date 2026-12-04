@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Host genome library{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Host genome library</h1>
+    <p>Shared across every project. Aligner indexes are built once per genome and
+       reused, which matters because indexing a gigabase-scale genome runs for hours.</p>
+</div>
+
+{% if hosts %}
+<div class="card">
+    <table class="compact">
+        <thead>
+            <tr><th>Host</th><th>Accession</th><th>FASTA</th>
+                <th>bowtie2 index</th><th>minimap2 index</th><th>Build</th></tr>
+        </thead>
+        <tbody>
+        {% for h in hosts %}
+            <tr>
+                <td><strong>{{ h.label }}</strong><br><small class="muted mono">{{ h.slug }}</small></td>
+                <td class="mono">{{ h.accession or '—' }}</td>
+                <td>
+                    {% if h.fasta_ready %}
+                        <span class="pill pill-DONE">{{ h.size|humansize }}</span>
+                    {% else %}
+                        <span class="pill pill-PENDING">missing</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="pill pill-{{ 'DONE' if h.bowtie2_ready else 'PENDING' }}">
+                        {{ 'ready' if h.bowtie2_ready else 'not built' }}
+                    </span>
+                </td>
+                <td>
+                    <span class="pill pill-{{ 'DONE' if h.minimap2_ready else 'PENDING' }}">
+                        {{ 'ready' if h.minimap2_ready else 'not built' }}
+                    </span>
+                </td>
+                <td>
+                    {% if h.fasta_ready %}
+                    <form action="{{ url_for('hosts_index', slug=h.slug) }}" method="post"
+                          style="display:flex; gap:.4rem; align-items:center;">
+                        <select name="which" class="tiny">
+                            <option value="both">both</option>
+                            <option value="bowtie2">bowtie2</option>
+                            <option value="minimap2">minimap2</option>
+                        </select>
+                        <button type="submit" class="secondary outline small">
+                            <i class="fa-solid fa-hammer"></i> Build
+                        </button>
+                    </form>
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="empty">
+    <i class="fa-solid fa-crow"></i>
+    <p>No host genomes yet. Add one below.</p>
+</div>
+{% endif %}
+
+<h3 class="section-title"><i class="fa-solid fa-plus"></i> Add a host genome</h3>
+
+<div class="lane">
+    <div class="lane-head">
+        <i class="fa-solid fa-cloud-arrow-down"></i>
+        <h4>From NCBI</h4>
+        <span class="lane-speed speed-fast">server-side download</span>
+    </div>
+    <p class="lane-note">
+        Search by species or paste a GCA/GCF accession. The assembly is fetched
+        with the NCBI datasets client and normalised to a single gzipped FASTA.
+    </p>
+
+    <div class="field-row">
+        <input type="text" id="genome-query" class="grow"
+               placeholder="Phylloscopus trochilus — or GCF_000000000.1">
+        <label class="opt-check" style="margin:0; align-items:center; height:2.6rem;">
+            <input type="checkbox" id="genome-reference" style="margin:0;">
+            <span class="muted" style="font-size:.85rem;">reference only</span>
+        </label>
+        <button type="button" id="genome-search-btn">
+            <i class="fa-solid fa-magnifying-glass"></i> Search
+        </button>
+    </div>
+    <div id="genome-results" style="margin-top:1rem;"></div>
+
+    <form action="{{ url_for('hosts_add_ncbi') }}" method="post" id="genome-form" style="display:none;">
+        <input type="hidden" name="accession" id="genome-accession">
+        <input type="hidden" name="label" id="genome-label">
+        <button type="submit">
+            <i class="fa-solid fa-download"></i> Download the selected assembly
+        </button>
+    </form>
+</div>
+
+<div class="lane">
+    <div class="lane-head">
+        <i class="fa-solid fa-link"></i>
+        <h4>From a path on the server</h4>
+        <span class="lane-speed speed-instant">instant</span>
+    </div>
+    <p class="lane-note">
+        For a genome you already have on this machine, or one you uploaded. It is
+        symlinked, not copied.
+    </p>
+    <form action="{{ url_for('hosts_add_path') }}" method="post">
+        <div class="grid">
+            <label>Label
+                <input type="text" name="label" placeholder="Phylloscopus trochilus" required>
+            </label>
+            <label>Absolute path to the FASTA
+                <input type="text" name="path" class="mono"
+                       placeholder="/path/to/home/.../Phylloscopus_trochilus.fna.gz" required>
+            </label>
+        </div>
+        <button type="submit"><i class="fa-solid fa-link"></i> Register</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const genomeQuery = document.getElementById('genome-query');
+const genomeResults = document.getElementById('genome-results');
+const genomeForm = document.getElementById('genome-form');
+
+document.getElementById('genome-search-btn').addEventListener('click', searchGenomes);
+genomeQuery.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); searchGenomes(); }
+});
+
+function humanSize(bytes) {
+    if (!bytes) return '—';
+    const units = ['bp', 'kb', 'Mb', 'Gb'];
+    let value = bytes, i = 0;
+    while (value >= 1000 && i < units.length - 1) { value /= 1000; i++; }
+    return value.toFixed(1) + ' ' + units[i];
+}
+
+async function searchGenomes() {
+    const term = genomeQuery.value.trim();
+    if (!term) return;
+    genomeResults.innerHTML = '<p class="muted"><i class="fa-solid fa-spinner fa-spin"></i> Querying NCBI…</p>';
+    genomeForm.style.display = 'none';
+
+    let payload;
+    try {
+        const url = '/api/search/genomes?q=' + encodeURIComponent(term) +
+                    (document.getElementById('genome-reference').checked ? '&reference=1' : '');
+        payload = await (await fetch(url)).json();
+    } catch (err) {
+        genomeResults.innerHTML = '<div class="flash flash-err">Search failed: ' + err + '</div>';
+        return;
+    }
+    if (payload.error) {
+        genomeResults.innerHTML = '<div class="flash flash-err">' + payload.error + '</div>';
+        return;
+    }
+    const rows = payload.genomes || [];
+    if (!rows.length) {
+        genomeResults.innerHTML = '<p class="muted">Nothing matched that query.</p>';
+        return;
+    }
+
+    let html = '<table class="compact"><thead><tr><th></th><th>Accession</th>' +
+        '<th>Organism</th><th>Assembly</th><th>Level</th><th>Size</th>' +
+        '<th>Contig N50</th><th>Released</th></tr></thead><tbody>';
+    for (const g of rows) {
+        html += '<tr>' +
+            '<td><input type="radio" name="genome-pick" value="' + g.accession +
+                 '" data-label="' + (g.organism || g.accession).replace(/"/g, '') + '"></td>' +
+            '<td class="mono">' + g.accession + (g.is_reference ? ' <span class="route-badge">reference</span>' : '') + '</td>' +
+            '<td><em>' + (g.organism || '—') + '</em>' +
+                (g.common_name ? '<br><small class="muted">' + g.common_name + '</small>' : '') + '</td>' +
+            '<td>' + (g.name || '—') + '</td>' +
+            '<td>' + (g.level || '—') + '</td>' +
+            '<td class="nowrap">' + humanSize(g.total_length) + '</td>' +
+            '<td class="nowrap">' + humanSize(g.contig_n50) + '</td>' +
+            '<td class="nowrap muted">' + (g.release_date || '—') + '</td>' +
+            '</tr>';
+    }
+    html += '</tbody></table>';
+    genomeResults.innerHTML = html;
+    genomeForm.style.display = 'block';
+
+    genomeResults.addEventListener('change', e => {
+        if (e.target.name !== 'genome-pick') return;
+        document.getElementById('genome-accession').value = e.target.value;
+        document.getElementById('genome-label').value = e.target.dataset.label;
+    });
+}
+</script>
+{% endblock %}

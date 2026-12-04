@@ -1,0 +1,41 @@
+{# Sub-navigation shared by every project page. Without it the Data page is a
+   dead end -- you have to reach for the browser's back button to get to the
+   pipeline. `active` is the current page id. #}
+
+{% macro project_nav(proj, active) %}
+<nav class="projnav">
+    <div class="projnav-title">
+        <a href="{{ url_for('index') }}" class="projnav-back" title="All projects">
+            <i class="fa-solid fa-arrow-left"></i>
+        </a>
+        <div>
+            <strong>{{ proj.name }}</strong>
+            <span class="projnav-meta">
+                <span class="route-badge">
+                    {% if proj.route() == 'hybrid' %}hybrid
+                    {% elif proj.route() == 'long_only' %}long reads
+                    {% elif proj.route() == 'short_only' %}short reads
+                    {% else %}no data{% endif %}
+                </span>
+                {% if proj.data.author %}
+                <span class="muted"><i class="fa-solid fa-user"></i> {{ proj.data.author }}</span>
+                {% endif %}
+            </span>
+        </div>
+    </div>
+    <div class="projnav-tabs">
+        <a href="{{ url_for('project_view', pid=proj.id) }}"
+           class="{{ 'active' if active == 'pipeline' }}">
+            <i class="fa-solid fa-diagram-project"></i> Pipeline
+        </a>
+        <a href="{{ url_for('project_data', pid=proj.id) }}"
+           class="{{ 'active' if active == 'data' }}">
+            <i class="fa-solid fa-box-archive"></i> Data
+        </a>
+        <a href="{{ url_for('project_report', pid=proj.id) }}"
+           class="{{ 'active' if active == 'report' }}">
+            <i class="fa-solid fa-chart-simple"></i> Report
+        </a>
+    </div>
+</nav>
+{% endmacro %}

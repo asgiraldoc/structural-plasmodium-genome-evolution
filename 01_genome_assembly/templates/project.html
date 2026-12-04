@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% from "_macros.html" import render_opt %}
+{% from "_projectnav.html" import project_nav %}
+{% block title %}{{ proj.name }}{% endblock %}
+
+{% block content %}
+{{ project_nav(proj, 'pipeline') }}
+
+{% if proj.data.description %}
+<p class="muted" style="margin:-0.6rem 0 1.5rem;">{{ proj.data.description }}</p>
+{% endif %}
+
+<!-- ====================== DECLARATION ====================== -->
+<div class="card">
+    <h4><i class="fa-solid fa-sliders"></i> Project settings</h4>
+    <p class="muted" style="font-size:.88rem;">
+        The declared read types decide which steps exist below and which flags
+        each tool receives. Threads set here are the default for every step; any
+        step can override it.
+    </p>
+    <form action="{{ url_for('project_declare', pid=proj.id) }}" method="post">
+        <div class="opt-grid">
+            <div class="opt">
+                <label for="long_type">Long reads</label>
+                <select id="long_type" name="long_type">
+                    <option value="">— none —</option>
+                    {% for key, spec in LONG_READ_TYPES.items() %}
+                    <option value="{{ key }}" {% if proj.long_type == key %}selected{% endif %}>{{ spec.label }}</option>
+                    {% endfor %}
+                </select>
+                <small>Sets the Flye mode, the minimap2 preset and the SPAdes long-read flag.</small>
+            </div>
+            <div class="opt">
+                <label for="short_type">Short reads</label>
+                <select id="short_type" name="short_type">
+                    <option value="">— none —</option>
+                    {% for key, spec in SHORT_READ_TYPES.items() %}
+                    <option value="{{ key }}" {% if proj.short_type == key %}selected{% endif %}>{{ spec.label }}</option>
+                    {% endfor %}
+                </select>
+                <small>Decides whether polishing and the SPAdes assembly apply at all.</small>
+            </div>
+            <div class="opt">
+                <label for="threads">Default threads</label>
+                <input type="number" id="threads" name="threads" min="1" max="32"
+                       value="{{ proj.data.threads }}">
+                <small>The machine has 32 cores; 16 leaves room for a second job.</small>
+            </div>
+            <div class="opt">
+                <label for="memory_gb">Memory limit <span class="muted">(GB)</span></label>
+                <input type="number" id="memory_gb" name="memory_gb" min="1"
+                       value="{{ proj.data.memory_gb }}">
+                <small>Upper bound for SPAdes. Total available RAM is 1259 GB.</small>
+            </div>
+            <div class="opt">
+                <label for="genome_size">Estimated genome size</label>
+                <input type="text" id="genome_size" name="genome_size"
+                       value="{{ proj.data.genome_size }}" placeholder="30m">
+                <small>Passed to Flye. Haemosporidians run about 25–30 Mb.</small>
+            </div>
+            <div class="opt">
+                <label for="author">Author</label>
+                <input type="text" id="author" name="author"
+                       value="{{ proj.data.author or '' }}"
+                       placeholder="Who is running this analysis">
+                <small>Recorded in the project and stamped on the MultiQC report.</small>
+            </div>
+        </div>
+        <button type="submit"><i class="fa-solid fa-check"></i> Save settings</button>
+    </form>
+</div>
+
+<!-- ====================== DATA SUMMARY ====================== -->
+<div class="card">
+    <h4><i class="fa-solid fa-database"></i> Declared data</h4>
+    <dl class="kv">
+        <dt>Route</dt>
+        <dd>
+            <span class="route-badge">
+                {% if proj.route() == 'hybrid' %}long + short reads — full hybrid pipeline
+                {% elif proj.route() == 'long_only' %}long reads only — assemble and evaluate
+                {% elif proj.route() == 'short_only' %}short reads only — SPAdes and evaluate
+                {% else %}nothing declared yet{% endif %}
+            </span>
+        </dd>
+        <dt>Long reads</dt>
+        <dd>
+            {% if proj.has_long %}
+                {{ LONG_READ_TYPES[proj.long_type].label }}
+                <span class="muted">— {{ proj.data.long_reads.files|length }} file(s)</span>
+            {% else %}<span class="muted">none</span>{% endif %}
+        </dd>
+        <dt>Short reads</dt>
+        <dd>
+            {% if proj.has_short %}
+                {{ SHORT_READ_TYPES[proj.short_type].label }}
+                {% if proj.data.short_reads.r2 %}<span class="muted">— R1 + R2</span>{% endif %}
+            {% else %}<span class="muted">none</span>{% endif %}
+        </dd>
+        <dt>Host genome</dt>
+        <dd>
+            {% if proj.has_host %}{{ proj.data.host.label }}
+            {% else %}<span class="muted">none — host removal steps are hidden</span>{% endif %}
+        </dd>
+    </dl>
+    {% if proj.route() == 'empty' %}
+    <div class="flash flash-warn" style="margin-top:1rem; margin-bottom:0;">
+        <i class="fa-solid fa-arrow-right"></i>
+        <span>No reads are assigned yet. <a href="{{ url_for('project_data', pid=proj.id) }}">Bring in data</a> to build the pipeline.</span>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ====================== PIPELINE ====================== -->
+{% if steps %}
+<h3 class="section-title"><i class="fa-solid fa-diagram-project"></i> Pipeline</h3>
+
+<form action="{{ url_for('project_run', pid=proj.id) }}" method="post">
+{% for item in steps %}
+{% set step = item.step %}
+<article class="step">
+    <div class="step-head" onclick="toggleStep('body-{{ step.id }}', event)">
+        <input type="checkbox" name="select" value="{{ step.id }}"
+               onclick="event.stopPropagation()"
+               {% if item.status != STATUS.DONE %}checked{% endif %}>
+        <div class="step-num"><i class="{{ step.icon }}"></i></div>
+        <div class="step-title">
+            <strong>{{ step.title }}</strong>
+            <span>{{ step.tool_name }}</span>
+        </div>
+        {% if item.status == STATUS.DONE and item.started and item.finished %}
+            <small class="muted nowrap">{{ (item.finished - item.started)|duration }}</small>
+        {% endif %}
+        <span class="pill pill-{{ item.status }}">
+            {% if item.status == STATUS.RUNNING %}<i class="fa-solid fa-spinner fa-spin"></i>{% endif %}
+            {{ item.status|lower }}
+        </span>
+        <i class="fa-solid fa-chevron-down muted"></i>
+    </div>
+
+    <div class="step-body" id="body-{{ step.id }}"
+         style="{% if item.status == STATUS.DONE %}display:none;{% endif %}">
+        <p class="step-desc">{{ step.description }}</p>
+
+        {% if item.job_id %}
+        <p style="font-size:.85rem;">
+            <a href="{{ url_for('job_view', job_id=item.job_id) }}">
+                <i class="fa-solid fa-terminal"></i> View the run log
+            </a>
+        </p>
+        {% endif %}
+
+        {% if item.outputs %}
+        <div style="margin-bottom:1rem;">
+            <strong style="font-size:.85rem;">Outputs</strong>
+            <ul style="font-size:.85rem; margin:.3rem 0 0 1rem;">
+            {% for out in item.outputs %}
+                <li><a class="mono" href="{{ url_for('project_file', pid=proj.id, relpath=out.name) }}">{{ out.name }}</a></li>
+            {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        {% set basic = item.options|selectattr('advanced', 'equalto', false)|list %}
+        {% set advanced = item.options|selectattr('advanced')|list %}
+
+        <div class="opt-grid">
+            {% for opt in basic %}
+                {{ render_opt(step.id, opt, item.params.get(opt.name)) }}
+            {% endfor %}
+        </div>
+
+        {% if advanced %}
+        <details class="advanced">
+            <summary><i class="fa-solid fa-gears"></i> Advanced options ({{ advanced|length }})</summary>
+            <div class="opt-grid">
+                {% for opt in advanced %}
+                    {{ render_opt(step.id, opt, item.params.get(opt.name)) }}
+                {% endfor %}
+            </div>
+        </details>
+        {% endif %}
+
+        <div class="btn-row" style="margin-top:1rem;">
+            <button type="submit" name="step" value="{{ step.id }}">
+                <i class="fa-solid fa-play"></i> Run this step
+            </button>
+        </div>
+    </div>
+</article>
+{% endfor %}
+
+<div class="card" style="position:sticky; bottom:1rem;">
+    <div class="btn-row">
+        <button type="submit" name="run_selected" value="1">
+            <i class="fa-solid fa-forward"></i> Run selected steps in order
+        </button>
+        <small class="muted">
+            Selected steps run one after another in a single background job.
+            Everything keeps running if you close the tab.
+        </small>
+    </div>
+</div>
+</form>
+{% endif %}
+
+<!-- ====================== RECENT JOBS ====================== -->
+{% if jobs %}
+<h3 class="section-title"><i class="fa-solid fa-clock-rotate-left"></i> Recent runs</h3>
+<div class="card">
+    <table class="compact">
+        <thead><tr><th>Job</th><th>Steps</th><th>Status</th><th>Started</th></tr></thead>
+        <tbody>
+        {% for job in jobs %}
+            <tr>
+                <td><a class="mono" href="{{ url_for('job_view', job_id=job.job_id) }}">{{ job.job_id }}</a></td>
+                <td>{{ job.steps|join(', ') }}</td>
+                <td><span class="pill pill-{{ job.status }}">{{ (job.status or 'unknown')|lower }}</span></td>
+                <td class="muted nowrap">{{ job.created|ago }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<div style="margin-top:2.5rem; text-align:right;">
+    <form action="{{ url_for('project_delete', pid=proj.id) }}" method="post"
+          onsubmit="return confirm('Delete {{ proj.name }} and every result in it? Registered files that live elsewhere on the server are not touched.');">
+        <button type="submit" class="secondary outline">
+            <i class="fa-solid fa-trash"></i> Delete project
+        </button>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleStep(id, event) {
+    if (event.target.tagName === 'INPUT') return;
+    const body = document.getElementById(id);
+    body.style.display = (body.style.display === 'none') ? 'block' : 'none';
+}
+</script>
+{% endblock %}

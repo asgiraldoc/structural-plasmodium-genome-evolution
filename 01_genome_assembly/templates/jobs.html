@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Jobs{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Jobs</h1>
+    <p>Every run launched from this module, newest first. Jobs run detached, so
+       this list survives restarts of the web app.</p>
+</div>
+
+{% if not jobs %}
+<div class="empty">
+    <i class="fa-solid fa-list-check"></i>
+    <p>No jobs have been run yet.</p>
+</div>
+{% else %}
+<div class="card">
+    <table class="compact">
+        <thead>
+            <tr><th>Job</th><th>Project</th><th>Steps</th><th>Status</th><th>Started</th></tr>
+        </thead>
+        <tbody>
+        {% for job in jobs %}
+            <tr>
+                <td><a class="mono" href="{{ url_for('job_view', job_id=job.job_id) }}">{{ job.job_id }}</a></td>
+                <td>
+                    {% if job.project_id and job.project_id != '-' %}
+                        <a href="{{ url_for('project_view', pid=job.project_id) }}">{{ job.project_name }}</a>
+                    {% else %}
+                        {{ job.project_name }}
+                    {% endif %}
+                </td>
+                <td class="muted">{{ job.steps|join(', ') }}</td>
+                <td>
+                    <span class="pill pill-{{ job.status }}">
+                        {% if job.status == STATUS.RUNNING %}<i class="fa-solid fa-spinner fa-spin"></i>{% endif %}
+                        {{ (job.status or 'unknown')|lower }}
+                    </span>
+                </td>
+                <td class="muted nowrap">{{ job.created|ago }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

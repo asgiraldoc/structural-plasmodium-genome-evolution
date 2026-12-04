@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@1/css/pico.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/assembly.css') }}">
+    <title>{% block title %}Genome Assembly{% endblock %} — Escalante-Pacheco Lab</title>
+</head>
+<body>
+
+<nav class="topbar">
+    <div class="container topbar-inner">
+        <a href="{{ url_for('index') }}" class="brand">
+            <i class="fa-solid fa-dna"></i>
+            <span>Genome Assembly</span>
+        </a>
+        <div class="topbar-links">
+            <a href="{{ url_for('index') }}"><i class="fa-solid fa-folder-tree"></i> Projects</a>
+            <a href="{{ url_for('hosts_view') }}"><i class="fa-solid fa-crow"></i> Host library</a>
+            <a href="{{ url_for('jobs_view') }}"><i class="fa-solid fa-list-check"></i> Jobs</a>
+            <a href="http://{{ SERVER_HOSTNAME }}:6970/" target="_blank" rel="noopener">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> Lab suite
+            </a>
+        </div>
+    </div>
+</nav>
+
+<main class="container">
+    {% if request.args.get('msg') %}
+        <div class="flash flash-ok"><i class="fa-solid fa-circle-check"></i> {{ request.args.get('msg') }}</div>
+    {% endif %}
+    {% if request.args.get('err') %}
+        <div class="flash flash-err"><i class="fa-solid fa-triangle-exclamation"></i> {{ request.args.get('err') }}</div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+</main>
+
+<footer class="container site-footer">
+    <small>Escalante-Pacheco Bioinformatics Lab · Genome Assembly module </small>
+</footer>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

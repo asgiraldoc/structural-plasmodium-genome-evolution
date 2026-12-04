@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% from "_projectnav.html" import project_nav %}
+{% block title %}{{ proj.name }} — Report{% endblock %}
+
+{% block content %}
+{{ project_nav(proj, 'report') }}
+
+<div class="page-head">
+    <h1>Report</h1>
+    <p>Results for {{ proj.name }}.</p>
+</div>
+
+<!-- ====================== FINAL ASSEMBLIES ====================== -->
+{% if finals %}
+<h3 class="section-title"><i class="fa-solid fa-dna"></i> Final assemblies</h3>
+
+{% if finals|length > 1 %}
+<div class="flash flash-ok" style="align-items:flex-start;">
+    <i class="fa-solid fa-circle-info" style="margin-top:.15rem;"></i>
+    <span>A hybrid run delivers <strong>two</strong> final genomes, and neither
+    replaces the other. Compare them in the QUAST table below and pick the one
+    that fits the analysis you are heading into.</span>
+</div>
+{% endif %}
+
+<div class="final-grid">
+    {% for a in finals %}
+    <article class="final-card">
+        <div class="final-head">
+            <i class="fa-solid fa-dna"></i>
+            <h4>{{ a.label }}</h4>
+        </div>
+        <p class="final-note">{{ a.note }}</p>
+        <dl class="kv" style="margin-bottom:1rem;">
+            <dt>File</dt><dd class="mono" style="word-break:break-all;">{{ a.rel }}</dd>
+            <dt>Size</dt><dd>{{ a.size|humansize }}</dd>
+        </dl>
+        <a role="button" href="{{ url_for('project_file', pid=proj.id, relpath=a.rel) }}">
+            <i class="fa-solid fa-download"></i> Download FASTA
+        </a>
+    </article>
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- ====================== QUAST ====================== -->
+{% if metrics %}
+<h3 class="section-title"><i class="fa-solid fa-ruler-combined"></i> Assembly metrics</h3>
+<div class="card">
+    <p class="muted" style="font-size:.88rem;">
+        Every assembly stage side by side. Rising N50 with a falling contig count
+        means polishing helped; a large drop in total length usually means it did not.
+    </p>
+    <div style="overflow-x:auto;">
+        <table class="compact">
+            <thead>
+                <tr>{% for h in metrics.header %}<th>{{ h }}</th>{% endfor %}</tr>
+            </thead>
+            <tbody>
+            {% for row in metrics.rows %}
+                <tr>
+                    {% for cell in row %}
+                        {% if loop.first %}<td><strong>{{ cell }}</strong></td>
+                        {% else %}<td class="nowrap">{{ cell }}</td>{% endif %}
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- ====================== BUSCO ====================== -->
+{% if busco %}
+<h3 class="section-title"><i class="fa-solid fa-clipboard-check"></i> Gene completeness</h3>
+<div class="card">
+    <div class="console" style="max-height:none;">{{ busco }}</div>
+</div>
+{% endif %}
+
+<!-- ====================== READ STATISTICS ====================== -->
+{% if read_stats %}
+<h3 class="section-title"><i class="fa-solid fa-chart-simple"></i> Read statistics</h3>
+<div class="card">
+    <div style="overflow-x:auto;">
+        <table class="compact">
+            <thead>
+                <tr>{% for h in read_stats.header %}<th>{{ h }}</th>{% endfor %}</tr>
+            </thead>
+            <tbody>
+            {% for row in read_stats.rows %}
+                <tr>
+                    {% for cell in row %}
+                        {% if loop.first %}<td class="mono">{{ cell }}</td>
+                        {% else %}<td class="nowrap">{{ cell }}</td>{% endif %}
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- ====================== TOOL REPORTS ====================== -->
+{% if reports %}
+<h3 class="section-title"><i class="fa-solid fa-file-lines"></i> Tool reports</h3>
+<div class="card-grid">
+    {% for label, rel in reports.items() %}
+    <a class="card project-card" href="{{ url_for('project_file', pid=proj.id, relpath=rel) }}" target="_blank">
+        <h4 style="margin:0; font-size:1rem;">
+            <i class="fa-solid fa-arrow-up-right-from-square muted"></i> {{ label }}
+        </h4>
+        <small class="muted mono">{{ rel }}</small>
+    </a>
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- ====================== INTERMEDIATES ====================== -->
+{% if intermediates %}
+<h3 class="section-title"><i class="fa-solid fa-layer-group"></i> Intermediate assemblies</h3>
+<div class="card">
+    <p class="muted" style="font-size:.88rem;">
+        Earlier stages, kept so the effect of each step can be checked. These are
+        not the deliverable.
+    </p>
+    <table class="compact">
+        <thead><tr><th>Stage</th><th>File</th><th>Size</th><th></th></tr></thead>
+        <tbody>
+        {% for a in intermediates %}
+            <tr>
+                <td>{{ a.label }}</td>
+                <td class="mono muted">{{ a.rel }}</td>
+                <td class="nowrap">{{ a.size|humansize }}</td>
+                <td>
+                    <a role="button" class="secondary outline small"
+                       href="{{ url_for('project_file', pid=proj.id, relpath=a.rel) }}">
+                        <i class="fa-solid fa-download"></i> Download
+                    </a>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+{% if finals or metrics or busco or reports %}
+<div class="btn-row" style="margin-top:2rem;">
+    <a role="button" class="secondary outline"
+       href="{{ url_for('project_download', pid=proj.id) }}">
+        <i class="fa-solid fa-file-zipper"></i> Download all results as ZIP
+    </a>
+    <small class="muted">Reports and assemblies only — never the read files.</small>
+</div>
+{% endif %}
+
+{% if not finals and not metrics and not busco and not reports and not read_stats %}
+<div class="empty">
+    <i class="fa-solid fa-hourglass-half"></i>
+    <p>Nothing to report yet — run some pipeline steps first.</p>
+</div>
+{% endif %}
+{% endblock %}
