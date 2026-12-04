@@ -14,7 +14,7 @@ The four genomes below were assembled with the same hybrid pipeline ([01_genome_
 |---|---|
 | *P. fragile* (Sri Lanka) | `Pfragile` |
 | *P. inui shortti* | `Pinui` |
-| *P. cynomolgi* Berok | `PcyBerok`, `PcynBerok`, `Pcyn_Berok` |
+| *P. cynomolgi* Berok | `PcynBerok` |
 | *P. coatneyi* Hackeri | `PcoatH`, `Pcoatneyi` |
 
 Comparative analyses use up to 33 genomes (*Plasmodium* spp. plus *Haemoproteus majoris*);
