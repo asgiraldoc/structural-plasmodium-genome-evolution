@@ -53,9 +53,6 @@ flowchart LR
   D --> E
 ```
 
-Annotation of *P. fragile* and *P. inui* was done with Companion (v2.2.11), using *P. knowlesi* H and
-*P. inui* San Antonio 1 as references, respectively.
-
 ## Software
 
 | Tool | Version |
