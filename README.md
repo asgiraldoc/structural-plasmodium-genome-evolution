@@ -39,7 +39,7 @@ each method uses its own subset. The list is in `05_synnet/metadata/species.tsv`
 
 ```mermaid
 flowchart LR
-  R[ONT + Illumina reads] --> A[Hybrid assembly] --> N[Annotation]
+  R[Long reads (ONT or PAcBio) + Illumina reads] --> A[Hybrid assembly] --> N[Annotation]
   N --> O[OrthoFinder orthogroups, HOGs, species tree]
   N --> P[PGGB]
   N --> C[ChromSyn]
